@@ -177,16 +177,29 @@ public class DocumentsController : Controller
 
         if (!response.IsSuccessStatusCode)
         {
-            var error = await response.Content
-                .ReadAsStringAsync(cancellationToken);
+            var message = response.StatusCode switch
+            {
+                System.Net.HttpStatusCode.Forbidden =>
+                    "Vous ne disposez pas des droits nécessaires " +
+                    "pour afficher ce document.",
+
+                System.Net.HttpStatusCode.NotFound =>
+                    "Le document SharePoint est introuvable.",
+
+                System.Net.HttpStatusCode.Unauthorized =>
+                    "Votre autorisation Microsoft a expiré.",
+
+                System.Net.HttpStatusCode.TooManyRequests =>
+                    "Microsoft reçoit trop de demandes. " +
+                    "Veuillez réessayer ultérieurement.",
+
+                _ =>
+                    "Impossible d'afficher le document SharePoint."
+            };
 
             return StatusCode(
                 (int)response.StatusCode,
-                new
-                {
-                    Status = response.StatusCode.ToString(),
-                    GraphError = error
-                });
+                message);
         }
 
         var json =
@@ -215,13 +228,15 @@ public class DocumentsController : Controller
 
         // Vérification de l'URL retournée
         if (!Uri.TryCreate(
-                previewUrl,
-                UriKind.Absolute,
-                out var previewUri)
-            || previewUri.Scheme != Uri.UriSchemeHttps
-            || !previewUri.Host.EndsWith(
-                ".sharepoint.com",
-                StringComparison.OrdinalIgnoreCase))
+        previewUrl,
+        UriKind.Absolute,
+        out var previewUri)
+    || previewUri.Scheme != Uri.UriSchemeHttps
+    || !previewUri.IsDefaultPort
+    || !string.IsNullOrEmpty(previewUri.UserInfo)
+    || !previewUri.Host.EndsWith(
+        ".sharepoint.com",
+        StringComparison.OrdinalIgnoreCase))
         {
             return BadRequest(
                 "Domaine d'aperçu non autorisé.");
