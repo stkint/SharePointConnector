@@ -1,0 +1,215 @@
+﻿using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Identity.Web;
+
+using ScaFlex.SharePointConnector.Services;
+
+namespace ScaFlex.SharePointConnector.Controllers;
+
+[Authorize]
+[AuthorizeForScopes(
+    ScopeKeySection = "MicrosoftGraph:Scopes")]
+[Route("documents")]
+[ResponseCache(
+    NoStore = true,
+    Location = ResponseCacheLocation.None)]
+public class DocumentsController : Controller
+{
+    private readonly ITokenAcquisition _tokenAcquisition;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly string[] _scopes;
+    private readonly SharePointResolver _resolver;
+
+    public DocumentsController(
+    ITokenAcquisition tokenAcquisition,
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
+    SharePointResolver resolver)
+    {
+        _tokenAcquisition = tokenAcquisition;
+        _httpClientFactory = httpClientFactory;
+        _resolver = resolver;
+
+        _scopes = configuration
+            .GetSection("MicrosoftGraph:Scopes")
+            .Get<string[]>()
+            ?? new[] {
+            "https://graph.microsoft.com/Files.Read"
+            };
+    }
+
+    // =========================================
+    // TEST AUTHENTIFICATION
+    // =========================================
+
+    [HttpGet("test")]
+    public IActionResult Test()
+    {
+        return Ok(new
+        {
+            Authenticated =
+                User.Identity?.IsAuthenticated,
+
+            User =
+                User.Identity?.Name,
+
+            TenantId =
+                User.FindFirst("tid")?.Value
+                ?? User.FindFirst(
+                    "http://schemas.microsoft.com/identity/claims/tenantid"
+                )?.Value,
+
+            Message =
+                "Connexion Microsoft réussie"
+        });
+    }
+
+    // =========================================
+    // AFFICHAGE DOCUMENT SHAREPOINT
+    // =========================================
+
+    [HttpGet("view")]
+    public async Task<IActionResult> ViewDocument(
+    string? driveId,
+    string? itemId,
+    string? url,
+    CancellationToken cancellationToken)
+    {
+        // Acquisition du jeton utilisateur
+        var accessToken =
+            await _tokenAcquisition
+                .GetAccessTokenForUserAsync(_scopes);
+
+        // Nouveau mode : résolution automatique
+        // de l'adresse SharePoint
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            try
+            {
+                var resolved = await _resolver.ResolveAsync(
+                    url,
+                    accessToken,
+                    cancellationToken);
+
+                driveId = resolved.DriveId;
+                itemId = resolved.ItemId;
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (HttpRequestException ex)
+            {
+                return StatusCode(
+                    (int)(ex.StatusCode
+                        ?? System.Net.HttpStatusCode.BadGateway),
+                    "Impossible de résoudre le document SharePoint.");
+            }
+        }
+
+        // Compatibilité avec notre fonctionnement précédent
+        if (string.IsNullOrWhiteSpace(driveId)
+            || string.IsNullOrWhiteSpace(itemId))
+        {
+            return BadRequest(
+                "Renseigner une URL SharePoint " +
+                "ou les paramètres DriveId et ItemId.");
+        }
+
+        var client =
+            _httpClientFactory.CreateClient("MicrosoftGraph");
+
+        // Protection des paramètres d'URL
+        var safeDriveId =
+            Uri.EscapeDataString(driveId);
+
+        var safeItemId =
+            Uri.EscapeDataString(itemId);
+
+        var graphUrl =
+    $"drives/{safeDriveId}" +
+    $"/items/{safeItemId}/preview";
+
+        using var request =
+            new HttpRequestMessage(
+                HttpMethod.Post,
+                graphUrl);
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue(
+                "Bearer",
+                accessToken);
+
+        request.Content = new StringContent(
+            "{}",
+            Encoding.UTF8,
+            "application/json");
+
+        using var response =
+            await client.SendAsync(
+                request,
+                cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content
+                .ReadAsStringAsync(cancellationToken);
+
+            return StatusCode(
+                (int)response.StatusCode,
+                new
+                {
+                    Status = response.StatusCode.ToString(),
+                    GraphError = error
+                });
+        }
+
+        var json =
+            await response.Content.ReadAsStringAsync(
+                cancellationToken);
+
+        using var result =
+            JsonDocument.Parse(json);
+
+        if (!result.RootElement.TryGetProperty(
+                "getUrl",
+                out var previewProperty))
+        {
+            return BadRequest(
+                "Microsoft n'a pas retourné de getUrl.");
+        }
+
+        var previewUrl =
+            previewProperty.GetString();
+
+        if (string.IsNullOrWhiteSpace(previewUrl))
+        {
+            return BadRequest(
+                "L'URL d'aperçu est vide.");
+        }
+
+        // Vérification de l'URL retournée
+        if (!Uri.TryCreate(
+                previewUrl,
+                UriKind.Absolute,
+                out var previewUri)
+            || previewUri.Scheme != Uri.UriSchemeHttps
+            || !previewUri.Host.EndsWith(
+                ".sharepoint.com",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(
+                "Domaine d'aperçu non autorisé.");
+        }
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
+        // Redirection vers l'aperçu officiel Microsoft
+        return Redirect(previewUrl);
+    }
+}

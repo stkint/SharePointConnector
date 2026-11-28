@@ -1,0 +1,28 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+
+# Compilation
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+
+# Publication
+publish/
+*.pubxml.user
+*.publishsettings
+*.pubxml
+
+# Secrets et certificats
+secrets.json
+.env
+*.pfx
+*.p12
+*.key
+
+# Logs
+*.log
