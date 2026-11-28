@@ -1,0 +1,196 @@
+﻿@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Sca-Flex - Connexion SharePoint</title>
+
+    <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #f7f8fa;
+                font-family: "Segoe UI", Arial, sans-serif;
+                color: #31536f;
+            }
+
+            .container {
+                width: 100%;
+                max-width: 420px;
+                padding: 20px;
+                text-align: center;
+            }
+
+            h2 {
+                margin: 10px 0;
+                font-size: 20px;
+            }
+
+            p {
+                font-size: 14px;
+                color: #596575;
+                line-height: 1.5;
+            }
+
+            button {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 12px;
+                padding: 12px 18px;
+                border: 1px solid #b8bec5;
+                border-radius: 4px;
+                background: white;
+                color: #333;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+
+            button:hover {
+                background: #edf1f5;
+            }
+
+            .microsoft-logo {
+                display: grid;
+                grid-template-columns: 10px 10px;
+                gap: 2px;
+            }
+
+            .microsoft-logo span {
+                width: 10px;
+                height: 10px;
+            }
+
+            .red    { background: #f25022; }
+            .green  { background: #7fba00; }
+            .blue   { background: #00a4ef; }
+            .yellow { background: #ffb900; }
+
+            #status {
+                min-height: 20px;
+                margin-top: 12px;
+                font-size: 12px;
+                color: #596575;
+            }
+
+            .reload {
+                margin-top: 8px;
+                font-size: 12px;
+                color: #31536f;
+            }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h2>Document SharePoint</h2>
+
+        <p>
+            Connectez-vous à votre compte Microsoft 365
+            pour afficher ce document.
+        </p>
+
+        <button type="button" id="loginButton">
+
+            <span class="microsoft-logo"
+                  aria-hidden="true">
+                <span class="red"></span>
+                <span class="green"></span>
+                <span class="blue"></span>
+                <span class="yellow"></span>
+            </span>
+
+            Se connecter avec Microsoft
+
+        </button>
+
+        <div id="status"></div>
+
+        <a class="reload" href="#" id="reloadLink">
+            Actualiser le document
+        </a>
+
+        <p style="font-size: 11px;">
+            Vos droits d'accès SharePoint sont conservés.
+        </p>
+
+    </div>
+
+    <script>
+
+            let loginWindow = null;
+
+            const status = document.getElementById("status");
+
+            document.getElementById("loginButton")
+                .addEventListener("click", function () {
+
+                    if (loginWindow && !loginWindow.closed) {
+                        loginWindow.focus();
+                        return;
+                    }
+
+                    loginWindow = window.open(
+                        '@Url.Action("Login", "Documents")',
+                        "ScaFlexMicrosoftLogin",
+                        "width=650,height=750,resizable=yes,scrollbars=yes"
+                    );
+
+                    if (!loginWindow) {
+                        status.textContent =
+                            "Veuillez autoriser les fenêtres popup.";
+                        return;
+                    }
+
+                    status.textContent =
+                        "Connexion Microsoft en cours...";
+                });
+
+            window.addEventListener("message", function (event) {
+
+                // Vérification de l'origine du message
+                if (event.origin !== window.location.origin)
+                    return;
+
+                // Vérification de la fenêtre émettrice
+                if (event.source !== loginWindow)
+                    return;
+
+                if (event.data?.type === "scaflex-sharepoint-login") {
+
+                    status.textContent =
+                        "Connexion réussie. Chargement...";
+
+                    window.location.reload();
+                }
+            });
+
+            document.getElementById("reloadLink")
+                .addEventListener("click", function (event) {
+
+                    event.preventDefault();
+
+                    window.location.reload();
+                });
+
+    </script>
+
+</body>
+</html>

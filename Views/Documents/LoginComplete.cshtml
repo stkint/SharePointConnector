@@ -1,0 +1,79 @@
+﻿@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Sca-Flex - Connexion réussie</title>
+
+    <style>
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #f7f8fa;
+                font-family: "Segoe UI", Arial, sans-serif;
+                color: #31536f;
+                text-align: center;
+            }
+
+            .container {
+                padding: 25px;
+            }
+
+            button {
+                padding: 10px 20px;
+                cursor: pointer;
+            }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h2>Connexion Microsoft réussie</h2>
+
+        <p>
+            Vous pouvez revenir dans Sca-Flex.
+        </p>
+
+        <button type="button" id="closeButton">
+            Fermer cette fenêtre
+        </button>
+
+    </div>
+
+    <script>
+
+            if (window.opener) {
+
+                window.opener.postMessage(
+                    {
+                        type: "scaflex-sharepoint-login"
+                    },
+                    window.location.origin
+                );
+
+                window.setTimeout(function () {
+                    window.close();
+                }, 800);
+            }
+
+            document.getElementById("closeButton")
+                .addEventListener("click", function () {
+                    window.close();
+                });
+
+    </script>
+
+</body>
+</html>

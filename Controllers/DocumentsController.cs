@@ -8,6 +8,9 @@ using Microsoft.Identity.Web;
 
 using ScaFlex.SharePointConnector.Services;
 
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
 namespace ScaFlex.SharePointConnector.Controllers;
 
 [Authorize]
@@ -72,17 +75,35 @@ public class DocumentsController : Controller
     // AFFICHAGE DOCUMENT SHAREPOINT
     // =========================================
 
+    [AllowAnonymous]
     [HttpGet("view")]
     public async Task<IActionResult> ViewDocument(
-    string? driveId,
-    string? itemId,
-    string? url,
-    CancellationToken cancellationToken)
+        string? driveId,
+        string? itemId,
+        string? url,
+        CancellationToken cancellationToken)
     {
-        // Acquisition du jeton utilisateur
-        var accessToken =
-            await _tokenAcquisition
+        // Vérification de la session Microsoft
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return LoginRequired();
+        }
+
+        string accessToken;
+
+        try
+        {
+            accessToken = await _tokenAcquisition
                 .GetAccessTokenForUserAsync(_scopes);
+        }
+        catch (MicrosoftIdentityWebChallengeUserException)
+        {
+            return LoginRequired();
+        }
+        catch (Microsoft.Identity.Client.MsalUiRequiredException)
+        {
+            return LoginRequired();
+        }
 
         // Nouveau mode : résolution automatique
         // de l'adresse SharePoint
@@ -211,5 +232,45 @@ public class DocumentsController : Controller
 
         // Redirection vers l'aperçu officiel Microsoft
         return Redirect(previewUrl);
+    }
+    // =========================================
+    // PAGE DE CONNEXION DANS L'IFRAME
+    // =========================================
+
+    private IActionResult LoginRequired()
+    {
+        return View("LoginRequired");
+    }
+
+    // =========================================
+    // AUTHENTIFICATION MICROSOFT
+    // DANS UNE FENETRE INDEPENDANTE
+    // =========================================
+
+    [AllowAnonymous]
+    [HttpGet("login")]
+    public IActionResult Login()
+    {
+        var properties = new AuthenticationProperties
+        {
+            RedirectUri = Url.Action(
+                nameof(LoginComplete),
+                "Documents")
+        };
+
+        return Challenge(
+            properties,
+            OpenIdConnectDefaults.AuthenticationScheme);
+    }
+
+    // =========================================
+    // AUTHENTIFICATION TERMINEE
+    // =========================================
+
+    [Authorize]
+    [HttpGet("login-complete")]
+    public IActionResult LoginComplete()
+    {
+        return View("LoginComplete");
     }
 }
