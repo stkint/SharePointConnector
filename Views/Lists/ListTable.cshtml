@@ -21,7 +21,7 @@
 {
     <header class="sp-header">
     @if (Model.ShowHeader) { <h1>@Model.Title</h1> }
-    @if (Model.ShowCount) { <span>@Model.Rows.Count ligne(s) — Lecture seule</span> }
+    @if (Model.ShowCount) { <span>@Model.Rows.Count ligne(s) — @(Model.EditableFields is { Length: > 0 } ? "Edition configuree" : "Lecture seule")</span> }
     </header>
 }
 @if (Model.Truncated) { <p class="sp-notice">Lecture limitée aux 1 000 premières lignes ; le filtre peut être incomplet.</p> }
@@ -37,7 +37,9 @@ else if (Model.Mode == "table")
         @foreach (var col in Model.Columns)
         {
             var value = ListPresentation.Value(row, col.Name);
-            <td class="sp-field" data-field="@col.Name" data-type="@col.Type" data-value="@value">@value</td>
+            <td class="sp-field" data-field="@col.Name" data-type="@col.Type" data-value="@value">@value
+                @await Html.PartialAsync("_ChoiceEditor", new ChoiceEditorModel(Model, row, col))
+            </td>
         }
         </tr>
     }
@@ -66,8 +68,14 @@ else
                 }
                 </dl>
             }
+        @foreach (var col in Model.Columns.Where(c => Model.EditableFields?.Contains(c.Name, StringComparer.Ordinal) == true))
+            {
+                @await Html.PartialAsync("_ChoiceEditor", new ChoiceEditorModel(Model, row, col))
+            }
         </article>
     }
     </div>
 }
-</main></body></html>
+</main>
+<script src="/js/list-edit.js" defer></script>
+</body></html>

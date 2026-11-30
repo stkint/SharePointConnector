@@ -20,3 +20,11 @@ h1 { font-size: 19px; margin: 0; }
 .sp-mode-indicator .sp-tiles { flex: 1; display: flex; }
 .sp-mode-indicator .sp-tile { flex: 1; display: grid; place-items: center; }
 .sp-mode-indicator .sp-tile-label { font-size: clamp(2rem, min(55vw,65vh), 220px); line-height: 1; }
+
+.sp-editor { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; margin-top: .5rem; font-size: 14px; }
+.sp-editor select, .sp-editor button { font: inherit; color: #24292f; background: white; border: 1px solid #929ba5; border-radius: 5px; padding: .45rem; max-width: 100%; }
+.sp-editor button { cursor: pointer; }
+.sp-editor button:disabled { opacity: .6; cursor: wait; }
+.sp-edit-message { background: white; color: #24292f; border-radius: 4px; }
+.sp-mode-indicator .sp-tile { grid-template-rows: 1fr auto; }
+.sp-mode-indicator .sp-tile:has(.sp-editor) .sp-tile-label { font-size: clamp(2rem, min(48vw, 52vh), 200px); }

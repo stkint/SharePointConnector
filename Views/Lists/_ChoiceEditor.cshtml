@@ -1,0 +1,24 @@
+@using ScaFlex.SharePointConnector.Services
+@model ChoiceEditorModel
+@{
+    var p = Model.Presentation;
+    var r = Model.Row;
+    var c = Model.Column;
+    var value = ListPresentation.Value(r, c.Name);
+}
+@if (p.EditableFields?.Contains(c.Name, StringComparer.Ordinal) == true && c.Choices is { Length: > 0 } && !string.IsNullOrEmpty(r.ETag))
+{
+    <form class="sp-editor" action="/lists/update" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="url" value="@p.ListUrl" />
+        <input type="hidden" name="itemId" value="@r.Id" />
+        <input type="hidden" name="field" value="@c.Name" />
+        <input type="hidden" name="etag" value="@r.ETag" />
+        <select name="value" aria-label="@c.Label" required>
+            @if (!c.Choices.Contains(value, StringComparer.Ordinal)) { <option value="" selected disabled>Choisir...</option> }
+            @foreach (var choice in c.Choices) { <option value="@choice" selected="@(choice == value ? "selected" : null)">@choice</option> }
+        </select>
+        <button type="submit">Enregistrer</button>
+        <span class="sp-edit-message" role="status"></span>
+    </form>
+}

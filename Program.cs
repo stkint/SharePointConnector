@@ -170,6 +170,7 @@ builder.Services.AddHttpClient("MicrosoftGraph", client =>
 
 builder.Services.AddScoped<SharePointResolver>();
 builder.Services.AddScoped<ListReader>();
+builder.Services.AddScoped<ListWriter>();
 
 var app = builder.Build();
 

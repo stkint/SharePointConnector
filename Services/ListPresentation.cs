@@ -3,7 +3,7 @@ namespace ScaFlex.SharePointConnector.Services;
 public sealed record ListPresentation(
     string Title, IReadOnlyList<ListColumn> Columns, IReadOnlyList<ListRow> Rows,
     bool Truncated, string Mode, string? LabelField, string? ColorField,
-    bool ShowHeader, bool ShowCount, int? Refresh, string TenantCss)
+    bool ShowHeader, bool ShowCount, int? Refresh, string TenantCss, string[]? EditableFields = null, string? ListUrl = null)
 {
     public static ListPresentation Create(ListTable source, AllowedClient tenant,
         string? mode, string? columns, string? filterField, string? filterValue,
@@ -42,3 +42,5 @@ public sealed record ListPresentation(
     public static string Value(ListRow row, string? field) =>
         field is not null && row.Fields.TryGetValue(field, out var value) ? value : "";
 }
+
+public sealed record ChoiceEditorModel(ListPresentation Presentation, ListRow Row, ListColumn Column);

@@ -3,10 +3,10 @@ using System.Text.Json;
 
 namespace ScaFlex.SharePointConnector.Services;
 
-public sealed record ListColumn(string Name, string Label, string Type);
-public sealed record ListRow(string Id, Dictionary<string, string> Fields);
+public sealed record ListColumn(string Name, string Label, string Type, string[]? Choices = null);
+public sealed record ListRow(string Id, Dictionary<string, string> Fields, string? ETag = null);
 public sealed record ListTable(string Title, IReadOnlyList<ListColumn> Columns,
-    IReadOnlyList<ListRow> Rows, bool Truncated);
+    IReadOnlyList<ListRow> Rows, bool Truncated, string SiteId, string ListId);
 
 public sealed class ListReader(IHttpClientFactory factory, TenantSecurityService security)
 {
@@ -60,7 +60,14 @@ public sealed class ListReader(IHttpClientFactory factory, TenantSecurityService
         {
             var name = Str(c, "name");
             if (string.IsNullOrWhiteSpace(name) || Flag(c, "hidden") || Flag(c, "isSealed")) continue;
-            columns.Add(new(name, Str(c, "displayName") ?? name, TypeOf(c)));
+            string[]? choices = null;
+            if (!Flag(c, "readOnly") && c.TryGetProperty("choice", out var choice) &&
+                choice.ValueKind == JsonValueKind.Object &&
+                Str(choice, "displayAs") is "dropDownMenu" or "radioButtons" &&
+                choice.TryGetProperty("choices", out var opts) && opts.ValueKind == JsonValueKind.Array)
+                choices = opts.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String)
+                    .Select(v => v.GetString()!).Where(v => !string.IsNullOrEmpty(v)).ToArray();
+            columns.Add(new(name, Str(c, "displayName") ?? name, TypeOf(c), choices));
         }
         var rows = new List<ListRow>();
         bool truncated = false;
@@ -71,9 +78,9 @@ public sealed class ListReader(IHttpClientFactory factory, TenantSecurityService
             if (item.TryGetProperty("fields", out var values) && values.ValueKind == JsonValueKind.Object)
                 foreach (var c in columns)
                     if (values.TryGetProperty(c.Name, out var v)) fields[c.Name] = Format(v);
-            rows.Add(new(Str(item, "id") ?? "", fields));
+            rows.Add(new(Str(item, "id") ?? "", fields, Str(item, "eTag") ?? Str(item, "@odata.etag")));
         }
-        return new(title ?? parts[3], columns, rows, truncated);
+        return new(title ?? parts[3], columns, rows, truncated, siteId, listId);
     }
 
     private static async IAsyncEnumerable<JsonElement> Pages(HttpClient client, string first, string token,
