@@ -1,0 +1,5 @@
+/* Example SQCDP colors, specific to the Sca-Flex test tenant. */
+.sp-tile[data-status="OK" i] { background: #218447; color: white; }
+.sp-tile[data-status="Attention" i] { background: #e69b23; color: #171717; }
+.sp-tile[data-status="NOK" i] { background: #c93535; color: white; }
+.sp-tile[data-status="Sans info" i], .sp-tile[data-status=""] { background: #9099a3; color: #171717; }

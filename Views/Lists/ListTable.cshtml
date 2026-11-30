@@ -1,0 +1,73 @@
+@using ScaFlex.SharePointConnector.Services
+@model ListPresentation
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>@Model.Title</title>
+@if (Model.Refresh is int seconds) { <meta http-equiv="refresh" content="@seconds" /> }
+<link rel="stylesheet" href="/css/list-viewer.css" />
+@if (HostEnvironment.WebRootFileProvider.GetFileInfo(Model.TenantCss.TrimStart('/')).Exists)
+{
+    <link rel="stylesheet" href="@Model.TenantCss" />
+}
+</head>
+<body>
+<main class="sp-list sp-mode-@Model.Mode">
+@if (Model.ShowHeader || Model.ShowCount)
+{
+    <header class="sp-header">
+    @if (Model.ShowHeader) { <h1>@Model.Title</h1> }
+    @if (Model.ShowCount) { <span>@Model.Rows.Count ligne(s) — Lecture seule</span> }
+    </header>
+}
+@if (Model.Truncated) { <p class="sp-notice">Lecture limitée aux 1 000 premières lignes ; le filtre peut être incomplet.</p> }
+@if (Model.Rows.Count == 0) { <p class="sp-notice">Aucune ligne correspondante.</p> }
+else if (Model.Mode == "table")
+{
+    <div class="sp-scroll"><table class="sp-table">
+    <thead><tr>@foreach (var col in Model.Columns) { <th scope="col" data-field="@col.Name" data-type="@col.Type">@col.Label</th> }</tr></thead>
+    <tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr class="sp-row" data-item-id="@row.Id" data-status="@ListPresentation.Value(row, Model.ColorField)">
+        @foreach (var col in Model.Columns)
+        {
+            var value = ListPresentation.Value(row, col.Name);
+            <td class="sp-field" data-field="@col.Name" data-type="@col.Type" data-value="@value">@value</td>
+        }
+        </tr>
+    }
+    </tbody></table></div>
+}
+else if (Model.Mode == "indicator" && (Model.Rows.Count != 1 || Model.Truncated))
+{
+    <p class="sp-notice">Le mode indicateur nécessite exactement une ligne et une lecture complète. Affinez le filtre ou utilisez le mode cartes.</p>
+}
+else
+{
+    <div class="sp-tiles">
+    @foreach (var row in Model.Rows)
+    {
+        var label = ListPresentation.Value(row, Model.LabelField);
+        var status = ListPresentation.Value(row, Model.ColorField);
+        <article class="sp-tile" data-item-id="@row.Id" data-status="@status">
+            <div class="sp-tile-label">@label</div>
+            @if (Model.Mode == "cards")
+            {
+                <dl class="sp-card-fields">
+                @foreach (var col in Model.Columns.Where(c => c.Name != Model.LabelField))
+                {
+                    var value = ListPresentation.Value(row, col.Name);
+                    <dt>@col.Label</dt><dd class="sp-field" data-field="@col.Name" data-type="@col.Type" data-value="@value">@value</dd>
+                }
+                </dl>
+            }
+        </article>
+    }
+    </div>
+}
+</main></body></html>

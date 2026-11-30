@@ -169,6 +169,7 @@ builder.Services.AddHttpClient("MicrosoftGraph", client =>
 // ============================================
 
 builder.Services.AddScoped<SharePointResolver>();
+builder.Services.AddScoped<ListReader>();
 
 var app = builder.Build();
 
@@ -218,7 +219,10 @@ app.Use(async (context, next) =>
                 "/documents/view",
                 StringComparison.OrdinalIgnoreCase);
 
-        var ancestors = isDocumentViewer
+        var isListViewer = string.Equals(context.Request.Path.Value?.TrimEnd('/'),
+            "/lists/view", StringComparison.OrdinalIgnoreCase);
+
+        var ancestors = (isDocumentViewer || isListViewer)
             ? tenantSecurity.GetFrameAncestors(context.User)
             : "'none'";
 
