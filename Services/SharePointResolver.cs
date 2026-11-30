@@ -6,15 +6,18 @@ namespace ScaFlex.SharePointConnector.Services;
 public class SharePointResolver
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly TenantSecurityService _security;
 
     public SharePointResolver(
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory, TenantSecurityService security)
     {
         _httpClientFactory = httpClientFactory;
+        _security = security;
     }
 
     public async Task<(string DriveId, string ItemId)> ResolveAsync(
         string documentUrl,
+        AllowedClient allowedClient,
         string accessToken,
         CancellationToken cancellationToken)
     {
@@ -30,6 +33,9 @@ public class SharePointResolver
             throw new ArgumentException(
                 "Adresse SharePoint non valide.");
         }
+
+        if (!_security.IsAllowedSharePointUrl(allowedClient, documentUrl))
+            throw new UnauthorizedAccessException("Domaine SharePoint non autorise.");
 
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
 
@@ -162,6 +168,37 @@ public class SharePointResolver
         return (driveId, itemId);
     }
 
+    public async Task ValidateDocumentAsync(
+        AllowedClient allowedClient, string driveId, string itemId,
+        string accessToken, CancellationToken cancellationToken)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(driveId, @"\A[A-Za-z0-9_!-]{1,512}\z") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(itemId, @"\A[A-Za-z0-9_!-]{1,512}\z"))
+            throw new ArgumentException("Identifiant de document invalide.");
+
+        var client = _httpClientFactory.CreateClient("MicrosoftGraph");
+        var drivePath = $"drives/{Uri.EscapeDataString(driveId)}";
+        using var drive = await GetJsonAsync(client,
+            drivePath + "?$select=id,webUrl,driveType", accessToken, cancellationToken);
+        var d = drive.RootElement;
+        if (d.GetProperty("driveType").GetString() != "documentLibrary" ||
+            d.GetProperty("id").GetString() != driveId ||
+            !_security.IsAllowedSharePointUrl(allowedClient, d.GetProperty("webUrl").GetString()))
+            throw new UnauthorizedAccessException("Bibliotheque non autorisee.");
+
+        using var item = await GetJsonAsync(client,
+            drivePath + $"/items/{Uri.EscapeDataString(itemId)}?$select=id,webUrl,file,parentReference,remoteItem",
+            accessToken, cancellationToken);
+        var i = item.RootElement;
+        if (i.GetProperty("id").GetString() != itemId ||
+            !i.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object ||
+            (i.TryGetProperty("remoteItem", out var remote) && remote.ValueKind != JsonValueKind.Null) ||
+            !i.TryGetProperty("parentReference", out var parent) ||
+            !parent.TryGetProperty("driveId", out var parentDrive) || parentDrive.GetString() != driveId ||
+            !_security.IsAllowedSharePointUrl(allowedClient, i.GetProperty("webUrl").GetString()))
+            throw new UnauthorizedAccessException("Document non autorise.");
+    }
+
     // ========================================
     // APPEL MICROSOFT GRAPH
     // ========================================
@@ -178,7 +215,9 @@ public class SharePointResolver
         // à une autre destination.
         if (requestUri.Scheme != Uri.UriSchemeHttps
             || requestUri.Host != "graph.microsoft.com"
-            || !requestUri.IsDefaultPort)
+            || !requestUri.IsDefaultPort
+            || !string.IsNullOrEmpty(requestUri.UserInfo)
+            || !requestUri.AbsolutePath.StartsWith("/v1.0/", StringComparison.Ordinal))
         {
             throw new ArgumentException(
                 "Destination Graph non autorisée.");

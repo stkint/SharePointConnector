@@ -26,16 +26,19 @@ public class DocumentsController : Controller
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly string[] _scopes;
     private readonly SharePointResolver _resolver;
+    private readonly TenantSecurityService _security;
 
     public DocumentsController(
     ITokenAcquisition tokenAcquisition,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    SharePointResolver resolver)
+    SharePointResolver resolver,
+    TenantSecurityService security)
     {
         _tokenAcquisition = tokenAcquisition;
         _httpClientFactory = httpClientFactory;
         _resolver = resolver;
+        _security = security;
 
         _scopes = configuration
             .GetSection("MicrosoftGraph:Scopes")
@@ -89,6 +92,10 @@ public class DocumentsController : Controller
             return LoginRequired();
         }
 
+        var allowedClient = _security.GetClient(User);
+        if (allowedClient is null)
+            return StatusCode(403, "Tenant non autorise.");
+
         string accessToken;
 
         try
@@ -113,11 +120,16 @@ public class DocumentsController : Controller
             {
                 var resolved = await _resolver.ResolveAsync(
                     url,
+                    allowedClient,
                     accessToken,
                     cancellationToken);
 
                 driveId = resolved.DriveId;
                 itemId = resolved.ItemId;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return StatusCode(403, "Ressource SharePoint non autorisee.");
             }
             catch (ArgumentException ex)
             {
@@ -139,6 +151,25 @@ public class DocumentsController : Controller
             return BadRequest(
                 "Renseigner une URL SharePoint " +
                 "ou les paramètres DriveId et ItemId.");
+        }
+
+        try
+        {
+            await _resolver.ValidateDocumentAsync(allowedClient, driveId, itemId,
+                accessToken, cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return StatusCode(403, "Ressource SharePoint non autorisee.");
+        }
+        catch (ArgumentException)
+        {
+            return BadRequest("Identifiant de document invalide.");
+        }
+        catch (HttpRequestException ex)
+        {
+            return StatusCode((int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway),
+                "Impossible de verifier le document SharePoint.");
         }
 
         var client =
@@ -227,16 +258,7 @@ public class DocumentsController : Controller
         }
 
         // Vérification de l'URL retournée
-        if (!Uri.TryCreate(
-        previewUrl,
-        UriKind.Absolute,
-        out var previewUri)
-    || previewUri.Scheme != Uri.UriSchemeHttps
-    || !previewUri.IsDefaultPort
-    || !string.IsNullOrEmpty(previewUri.UserInfo)
-    || !previewUri.Host.EndsWith(
-        ".sharepoint.com",
-        StringComparison.OrdinalIgnoreCase))
+        if (!_security.IsAllowedSharePointUrl(allowedClient, previewUrl))
         {
             return BadRequest(
                 "Domaine d'aperçu non autorisé.");

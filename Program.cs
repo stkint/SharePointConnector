@@ -17,17 +17,8 @@ var scopes = builder.Configuration
     .Get<string[]>()
     ?? new[] { "https://graph.microsoft.com/Files.Read" };
 
-var allowedTenants = new HashSet<string>(
-    builder.Configuration
-        .GetSection("Security:AllowedTenants")
-        .Get<string[]>()
-        ?? Array.Empty<string>(),
-    StringComparer.OrdinalIgnoreCase);
-
-var allowedFrameAncestors = builder.Configuration
-    .GetSection("Security:AllowedFrameAncestors")
-    .Get<string[]>()
-    ?? new[] { "'self'" };
+var tenantSecurity = new TenantSecurityService(builder.Configuration);
+builder.Services.AddSingleton(tenantSecurity);
 
 var sessionHours = builder.Configuration
     .GetValue<int>("Security:SessionHours", 8);
@@ -66,16 +57,7 @@ builder.Services.PostConfigure<OpenIdConnectOptions>(
             if (context.Result != null)
                 return;
 
-            var tenantId =
-                context.Principal?
-                    .FindFirst("tid")?.Value
-                ?? context.Principal?
-                    .FindFirst(
-                        "http://schemas.microsoft.com/identity/claims/tenantid"
-                    )?.Value;
-
-            if (string.IsNullOrWhiteSpace(tenantId)
-                || !allowedTenants.Contains(tenantId))
+            if (tenantSecurity.GetClient(context.Principal) is null)
             {
                 context.Fail(
                     "Ce tenant Microsoft n'est pas autorisé.");
@@ -125,16 +107,7 @@ builder.Services.Configure<CookieAuthenticationOptions>(
                 await previousHandler(context);
             }
 
-            var tenantId =
-                context.Principal?
-                    .FindFirst("tid")?.Value
-                ?? context.Principal?
-                    .FindFirst(
-                        "http://schemas.microsoft.com/identity/claims/tenantid"
-                    )?.Value;
-
-            if (string.IsNullOrWhiteSpace(tenantId)
-                || !allowedTenants.Contains(tenantId))
+            if (tenantSecurity.GetClient(context.Principal) is null)
             {
                 context.RejectPrincipal();
 
@@ -181,8 +154,7 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddHttpClient("MicrosoftGraph", client =>
 {
     client.BaseAddress = new Uri(
-        builder.Configuration["MicrosoftGraph:BaseUrl"]
-        ?? "https://graph.microsoft.com/v1.0/");
+        "https://graph.microsoft.com/v1.0/");
 
     client.Timeout = TimeSpan.FromSeconds(30);
 })
@@ -247,7 +219,7 @@ app.Use(async (context, next) =>
                 StringComparison.OrdinalIgnoreCase);
 
         var ancestors = isDocumentViewer
-            ? string.Join(" ", allowedFrameAncestors)
+            ? tenantSecurity.GetFrameAncestors(context.User)
             : "'none'";
 
         headers["Content-Security-Policy"] =
